@@ -27,6 +27,8 @@ npm run lint     # oxlint (there is no TypeScript and no test runner)
 
 One-off Excel load: `python manage.py importar_excel "../database/<fichero>.xlsx"` simulates (rolls back) and prints a report; add `--confirmar` to write. Spreadsheets are git-ignored (confidential).
 
+New server setup: activate the conda env, then `python desplegar.py` (creates `.env`, DB role/database, builds the frontend, migrates, collects statics, creates the first admin; `--comprobar` only checks prerequisites). It uses `migrate` directly, not `02_estructura.sql`.
+
 Production / full-stack run (repo root): `python run.py [--port N]`. Waitress serves the API, admin and React build from one port (APP_PORT, default 8002). It runs as an NSSM Windows service. Before starting, `run.py` checks for the port being free, `frontend/dist/index.html`, `backend/staticfiles/staticfiles.json`, DB connectivity and unapplied migrations, and exits with the exact command to fix the problem. After each code update: `npm ci && npm run build`, then `migrate` and `collectstatic --noinput`.
 
 Config comes from the root `.env` (see `.env.example`), which `config/settings.py` and `run.py` both read through django-environ. Dev and prod use identical code; only `.env` differs.
