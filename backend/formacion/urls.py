@@ -9,6 +9,7 @@ router.register("cursos", views.CursoViewSet, basename="curso")
 router.register("formaciones", views.FormacionViewSet, basename="formacion")
 router.register("sedes", views.SedeViewSet, basename="sede")
 router.register("contratos", views.TipoContratoViewSet, basename="contrato")
+router.register("modalidades", views.ModalidadViewSet, basename="modalidad")
 
 urlpatterns = [
     path("auth/csrf/", views.CsrfView.as_view()),

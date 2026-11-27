@@ -187,6 +187,8 @@ REST_FRAMEWORK = {
     # Listados paginados de 25 en 25 (?page=2)
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
+    # Los decimales (horas) viajan como números JSON, no como texto
+    "COERCE_DECIMAL_TO_STRING": False,
     # Máximo 10 intentos de login por minuto y dirección IP
     "DEFAULT_THROTTLE_RATES": {
         "login": "10/minute",

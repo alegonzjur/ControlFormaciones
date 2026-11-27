@@ -90,12 +90,12 @@ export function FormacionForm({ empleado, curso, formacion, onGuardado, onCancel
         <Campo etiqueta="Nivel" error={campos.nivel} ayuda="Vacío si el curso no tiene niveles" ancho="tercio">
           {(p) => <input {...p} value={valores.nivel} onChange={cambiar('nivel')} maxLength={20} />}
         </Campo>
-        <Campo etiqueta="Horas" error={campos.horas} ancho="tercio">
+        <Campo etiqueta="Horas" error={campos.horas} ayuda="Opcional. Admite decimales (1,5)" ancho="tercio">
           {(p) => (
-            <input {...p} type="number" min="1" step="1" inputMode="numeric" value={valores.horas} onChange={cambiar('horas')} />
+            <input {...p} type="number" min="0" step="any" inputMode="decimal" value={valores.horas} onChange={cambiar('horas')} />
           )}
         </Campo>
-        <Campo etiqueta="Fecha de realización" error={campos.fecha_realizacion} ancho="tercio">
+        <Campo etiqueta="Fecha de realización" error={campos.fecha_realizacion} ayuda="Opcional" ancho="tercio">
           {(p) => (
             <input
               {...p}

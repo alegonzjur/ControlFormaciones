@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Buscador } from '../componentes/Buscador'
+import { BotonExportar } from '../componentes/BotonExportar'
 import { Aviso } from '../componentes/Formulario'
 import { Modal } from '../componentes/Modal'
 import { Paginacion } from '../componentes/Paginacion'
 import { Situacion } from '../componentes/Situacion'
 import { EmpleadoForm } from '../formularios/EmpleadoForm'
 import { useSesion } from '../sesion/contexto'
-import { formatearFecha, useApi } from '../utilidades'
+import { formatearFecha, formatearHoras, useApi } from '../utilidades'
 
 const FILTROS = [
   { valor: '', texto: 'Todos' },
@@ -28,9 +29,11 @@ export function Empleados() {
   const situacion = params.get('situacion') ?? ''
   const pagina = Number(params.get('pagina')) || 1
 
+  const estadoActivo = { activos: 'true', baja: 'false' }[situacion]
+
   const { datos, error, cargando } = useApi('/empleados/', {
     search: q,
-    activo: { activos: 'true', baja: 'false' }[situacion],
+    activo: estadoActivo,
     page: pagina > 1 ? pagina : undefined,
   })
 
@@ -48,11 +51,25 @@ export function Empleados() {
     <>
       <div className="encabezado">
         <h1>Empleados</h1>
-        {usuario.puede_editar && (
-          <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
-            Nuevo empleado
-          </button>
-        )}
+        <div className="encabezado__acciones">
+          <BotonExportar
+            ruta="/formaciones/exportar/"
+            params={{ empleado: q, activo: estadoActivo }}
+            texto="Exportar formaciones"
+            nombrePorDefecto="formaciones.xlsx"
+          />
+          <BotonExportar
+            ruta="/empleados/exportar/"
+            params={{ search: q, activo: estadoActivo }}
+            texto="Exportar empleados"
+            nombrePorDefecto="empleados.xlsx"
+          />
+          {usuario.puede_editar && (
+            <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
+              Nuevo empleado
+            </button>
+          )}
+        </div>
       </div>
 
       <Buscador
@@ -120,10 +137,10 @@ export function Empleados() {
                   </td>
                   <td className="opcional">{e.grupo_profesional}</td>
                   <td className="opcional">{e.sede}</td>
-                  <td className="opcional">{e.contrato}</td>
+                  <td className="opcional">{e.contrato ?? '—'}</td>
                   <td className="opcional">{formatearFecha(e.fecha_antiguedad)}</td>
                   <td className="num">{e.num_cursos}</td>
-                  <td className="num">{e.total_horas}</td>
+                  <td className="num">{formatearHoras(e.total_horas)}</td>
                   <td><Situacion activo={e.activo} /></td>
                 </tr>
               ))}

@@ -6,7 +6,7 @@ de construir la API y React. Refleja las dos "pestañas" de la app:
 
 from django.contrib import admin
 
-from .models import Curso, Empleado, Formacion, Sede, TipoContrato
+from .models import Curso, Empleado, Exportacion, Formacion, Importacion, Modalidad, Sede, TipoContrato
 
 
 # --- Inlines: la tabla intermedia vista desde cada lado ----------------------
@@ -78,7 +78,9 @@ class EmpleadoAdmin(admin.ModelAdmin):
 
 @admin.register(Curso)
 class CursoAdmin(admin.ModelAdmin):
-    list_display = ["nombre"]
+    list_display = ["nombre", "modalidad"]
+    list_filter = ["modalidad"]
+    list_select_related = ["modalidad"]
     search_fields = ["nombre__unaccent"]
     inlines = [FormacionDeCursoInline]
 
@@ -103,6 +105,47 @@ class SedeAdmin(admin.ModelAdmin):
     search_fields = ["nombre__unaccent"]
 
 
+@admin.register(Modalidad)
+class ModalidadAdmin(admin.ModelAdmin):
+    search_fields = ["nombre__unaccent"]
+
+
 @admin.register(TipoContrato)
 class TipoContratoAdmin(admin.ModelAdmin):
     search_fields = ["nombre__unaccent"]
+
+
+@admin.register(Exportacion)
+class ExportacionAdmin(admin.ModelAdmin):
+    """Registro de solo lectura: no se puede crear, editar ni borrar desde el admin."""
+
+    list_display = ["fecha", "nombre_usuario", "tipo", "num_filas", "ip"]
+    list_filter = ["tipo", "nombre_usuario"]
+    date_hierarchy = "fecha"
+    readonly_fields = ["usuario", "nombre_usuario", "tipo", "filtros", "num_filas", "ip", "fecha"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Importacion)
+class ImportacionAdmin(admin.ModelAdmin):
+    """Registro de solo lectura de las cargas masivas."""
+
+    list_display = ["fecha", "fichero", "usuario_so"]
+    readonly_fields = ["fichero", "usuario_so", "resumen", "fecha"]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

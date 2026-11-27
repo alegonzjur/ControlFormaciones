@@ -39,11 +39,16 @@ export function registrarSesionPerdida(fn) {
   alPerderSesion = fn
 }
 
-export async function api(ruta, { method = 'GET', body, params, signal } = {}) {
+function construirUrl(ruta, params) {
   const url = new URL(`/api${ruta}`, window.location.origin)
   for (const [clave, valor] of Object.entries(params ?? {})) {
     if (valor !== undefined && valor !== null && valor !== '') url.searchParams.set(clave, valor)
   }
+  return url
+}
+
+export async function api(ruta, { method = 'GET', body, params, signal } = {}) {
+  const url = construirUrl(ruta, params)
 
   const headers = { Accept: 'application/json' }
   if (!METODOS_SEGUROS.includes(method)) {
@@ -73,4 +78,30 @@ export async function api(ruta, { method = 'GET', body, params, signal } = {}) {
     throw new ApiError(respuesta.status, datos)
   }
   return datos
+}
+
+// Descarga un fichero (p. ej. un .xlsx) y lo guarda con el nombre que indica
+// el servidor. Aparte de `api()` porque aquí la respuesta no es JSON.
+export async function descargar(ruta, { params, nombrePorDefecto = 'descarga' } = {}) {
+  let respuesta
+  try {
+    respuesta = await fetch(construirUrl(ruta, params), { credentials: 'same-origin' })
+  } catch {
+    throw new ApiError(0, null)
+  }
+  if (!respuesta.ok) {
+    const datos = await respuesta.json().catch(() => null)
+    if (respuesta.status === 401) alPerderSesion?.()
+    throw new ApiError(respuesta.status, datos)
+  }
+
+  const disposicion = respuesta.headers.get('Content-Disposition') ?? ''
+  const nombre = /filename="([^"]+)"/.exec(disposicion)?.[1] ?? nombrePorDefecto
+  const enlace = document.createElement('a')
+  enlace.href = URL.createObjectURL(await respuesta.blob())
+  enlace.download = nombre
+  document.body.append(enlace)
+  enlace.click()
+  enlace.remove()
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 1000)
 }

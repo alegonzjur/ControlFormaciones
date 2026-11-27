@@ -25,3 +25,16 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Datos confidenciales (Excel de empleados y formaciones): NUNCA al repositorio
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb
+*.ods
+*.csv
+
+# Copias de seguridad de la base de datos (contienen datos personales)
+*.dump
+*.backup
+*.bak

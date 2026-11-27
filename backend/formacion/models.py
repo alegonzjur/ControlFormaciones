@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -71,13 +74,17 @@ class Empleado(models.Model):
         choices=GrupoProfesional.choices,
     )
     sede = models.ForeignKey(Sede, on_delete=models.PROTECT, related_name="empleados")
+    # Opcional: en los datos de origen faltaba para parte de la plantilla.
     contrato = models.ForeignKey(
         TipoContrato,
         on_delete=models.PROTECT,
         related_name="empleados",
         verbose_name="contrato",
+        null=True,
+        blank=True,
     )
-    fecha_antiguedad = models.DateField("fecha de antigüedad")
+    # Opcional: en los datos de origen faltaba para parte de la plantilla.
+    fecha_antiguedad = models.DateField("fecha de antigüedad", null=True, blank=True)
     fecha_baja = models.DateField("fecha de baja", null=True, blank=True)
 
     class Meta:
@@ -107,8 +114,37 @@ class Empleado(models.Model):
         return self.fecha_baja is None
 
 
+class Modalidad(models.Model):
+    """Cómo se imparte un curso (presencial, online...). Catálogo editable."""
+
+    nombre = models.CharField("nombre", max_length=100)
+
+    class Meta:
+        verbose_name = "modalidad"
+        verbose_name_plural = "modalidades"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="modalidad_nombre_unico",
+                violation_error_message="Ya existe una modalidad con ese nombre.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
 class Curso(models.Model):
     nombre = models.CharField("nombre", max_length=200)
+    # Opcional: los cursos anteriores a este campo quedan sin modalidad.
+    modalidad = models.ForeignKey(
+        Modalidad,
+        on_delete=models.PROTECT,
+        related_name="cursos",
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         verbose_name = "curso"
@@ -134,18 +170,32 @@ class Formacion(models.Model):
     # Opcional: '' (no NULL) para cursos sin nivel, así la restricción de
     # duplicados también funciona en ese caso (en SQL, NULL != NULL).
     nivel = models.CharField("nivel", max_length=20, blank=True)
-    horas = models.PositiveSmallIntegerField("horas", validators=[MinValueValidator(1)])
-    fecha_realizacion = models.DateField("fecha de realización")
+    # Horas y fecha son opcionales: parte de los datos de origen no las traía.
+    horas = models.DecimalField(
+        "horas", max_digits=6, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    fecha_realizacion = models.DateField("fecha de realización", null=True, blank=True)
 
     class Meta:
         verbose_name = "formación"
         verbose_name_plural = "formaciones"
-        ordering = ["-fecha_realizacion"]
+        # Las formaciones sin fecha van al final (por defecto PostgreSQL las pondría primero)
+        ordering = [F("fecha_realizacion").desc(nulls_last=True)]
         constraints = [
             models.UniqueConstraint(
-                fields=["empleado", "curso", "nivel"],
+                # Con la fecha: un curso puede repetirse (renovaciones) en fechas distintas;
+                # lo que no se admite es la misma formación registrada dos veces.
+                fields=["empleado", "curso", "nivel", "fecha_realizacion"],
                 name="formacion_sin_duplicados",
-                violation_error_message="Este empleado ya tiene registrado este curso con ese nivel.",
+                violation_error_message="Este empleado ya tiene registrado este curso con ese nivel en esa fecha.",
+            ),
+            # En SQL NULL != NULL: sin esto, la misma formación SIN fecha podría registrarse varias veces.
+            models.UniqueConstraint(
+                fields=["empleado", "curso", "nivel"],
+                condition=Q(fecha_realizacion__isnull=True),
+                name="formacion_sin_fecha_sin_duplicados",
+                violation_error_message="Este empleado ya tiene registrado este curso con ese nivel sin fecha.",
             ),
         ]
 
@@ -160,3 +210,52 @@ class Formacion(models.Model):
             raise ValidationError(
                 {"fecha_realizacion": "La fecha de realización no puede ser futura."}
             )
+
+
+# --- Registro de exportaciones -----------------------------------------------
+
+class Exportacion(models.Model):
+    """Quién descargó qué Excel y cuándo (los datos de empleados son personales)."""
+
+    class Tipo(models.TextChoices):
+        FORMACIONES = "formaciones", "Formaciones"
+        EMPLEADOS = "empleados", "Empleados"
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="exportaciones",
+    )
+    # Copia del nombre de usuario: el registro sigue siendo legible si se borra el usuario.
+    nombre_usuario = models.CharField("usuario", max_length=150)
+    tipo = models.CharField("tipo", max_length=20, choices=Tipo.choices)
+    filtros = models.JSONField("filtros aplicados", default=dict, blank=True)
+    num_filas = models.PositiveIntegerField("filas exportadas")
+    ip = models.GenericIPAddressField("IP", null=True, blank=True)
+    fecha = models.DateTimeField("fecha", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "exportación"
+        verbose_name_plural = "exportaciones"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"{self.nombre_usuario} – {self.get_tipo_display()} ({self.fecha:%d/%m/%Y %H:%M})"
+
+
+class Importacion(models.Model):
+    """Carga masiva desde Excel (comando importar_excel --confirmar)."""
+
+    fichero = models.CharField("fichero", max_length=255)
+    usuario_so = models.CharField("usuario del sistema", max_length=150)
+    resumen = models.JSONField("resumen", default=dict)
+    fecha = models.DateTimeField("fecha", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "importación"
+        verbose_name_plural = "importaciones"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"{self.fichero} ({self.fecha:%d/%m/%Y %H:%M})"

@@ -19,6 +19,12 @@ export function hoyISO() {
   return `${d.getFullYear()}-${mes}-${dia}`
 }
 
+// Horas con hasta 2 decimales y coma ("1,5"); vacío -> raya
+export function formatearHoras(horas) {
+  if (horas === null || horas === undefined) return '—'
+  return Number(horas).toLocaleString('es-ES', { maximumFractionDigits: 2 })
+}
+
 export function plural(n, singular, pluralTexto = `${singular}s`) {
   return `${n.toLocaleString('es-ES')} ${n === 1 ? singular : pluralTexto}`
 }

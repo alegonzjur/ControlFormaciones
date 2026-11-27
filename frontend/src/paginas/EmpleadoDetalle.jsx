@@ -8,7 +8,7 @@ import { ConfirmarEliminar } from '../formularios/ConfirmarEliminar'
 import { EmpleadoForm } from '../formularios/EmpleadoForm'
 import { FormacionForm } from '../formularios/FormacionForm'
 import { useSesion } from '../sesion/contexto'
-import { formatearFecha, plural, useApi } from '../utilidades'
+import { formatearFecha, formatearHoras, plural, useApi } from '../utilidades'
 
 // Ficha completa del empleado y los cursos que ha completado.
 export function EmpleadoDetalle() {
@@ -34,7 +34,8 @@ export function EmpleadoDetalle() {
   }
   if (!empleado) return <p className="cargando-pagina">Cargando…</p>
 
-  const totalHoras = empleado.formaciones.reduce((suma, f) => suma + f.horas, 0)
+  // Redondeo a 2 decimales: con horas como 1,5 la suma en coma flotante puede dar 0,30000000000000004
+  const totalHoras = Math.round(empleado.formaciones.reduce((suma, f) => suma + (f.horas ?? 0), 0) * 100) / 100
   const lado = { id: empleado.id, etiqueta: empleado.nombre_completo }
 
   return (
@@ -66,7 +67,7 @@ export function EmpleadoDetalle() {
         <div><dt>Nº de empleado</dt><dd>{empleado.num_empleado || '—'}</dd></div>
         <div><dt>Grupo profesional</dt><dd>{empleado.grupo_profesional}</dd></div>
         <div><dt>Sede</dt><dd>{empleado.sede_nombre}</dd></div>
-        <div><dt>Contrato</dt><dd>{empleado.contrato_nombre}</dd></div>
+        <div><dt>Contrato</dt><dd>{empleado.contrato_nombre ?? '—'}</dd></div>
         <div><dt>Antigüedad</dt><dd>{formatearFecha(empleado.fecha_antiguedad)}</dd></div>
         <div><dt>Baja</dt><dd>{formatearFecha(empleado.fecha_baja)}</dd></div>
       </dl>
@@ -103,7 +104,7 @@ export function EmpleadoDetalle() {
                   <tr key={f.id}>
                     <td><Link to={`/cursos/${f.curso}`}>{f.curso_nombre}</Link></td>
                     <td>{f.nivel || '—'}</td>
-                    <td className="num">{f.horas}</td>
+                    <td className="num">{formatearHoras(f.horas)}</td>
                     <td>{formatearFecha(f.fecha_realizacion)}</td>
                     {usuario.puede_editar && (
                       <td className="acciones">

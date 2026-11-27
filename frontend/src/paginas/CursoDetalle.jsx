@@ -8,7 +8,7 @@ import { ConfirmarEliminar } from '../formularios/ConfirmarEliminar'
 import { CursoForm } from '../formularios/CursoForm'
 import { FormacionForm } from '../formularios/FormacionForm'
 import { useSesion } from '../sesion/contexto'
-import { formatearFecha, plural, useApi } from '../utilidades'
+import { formatearFecha, formatearHoras, plural, useApi } from '../utilidades'
 
 const TODOS = '__todos__'
 
@@ -54,13 +54,13 @@ export function CursoDetalle() {
         <div>
           <h1>{curso.nombre}</h1>
           <p className="encabezado__sub">
-            Completado por {plural(numEmpleados, 'empleado')}
+            {curso.modalidad_nombre ? `${curso.modalidad_nombre} · ` : ''}Completado por {plural(numEmpleados, 'empleado')}
           </p>
         </div>
         {usuario.puede_editar && (
           <div className="encabezado__acciones">
             <button type="button" className="boton boton--secundario" onClick={() => setVentana({ tipo: 'renombrar' })}>
-              Cambiar nombre
+              Editar curso
             </button>
             <button type="button" className="boton boton--peligro-suave" onClick={() => setVentana({ tipo: 'eliminar' })}>
               Eliminar
@@ -116,7 +116,7 @@ export function CursoDetalle() {
                     <td><Link to={`/empleados/${f.empleado}`}>{f.empleado_nombre}</Link></td>
                     <td><Situacion activo={f.empleado_activo} /></td>
                     <td>{f.nivel || '—'}</td>
-                    <td className="num">{f.horas}</td>
+                    <td className="num">{formatearHoras(f.horas)}</td>
                     <td>{formatearFecha(f.fecha_realizacion)}</td>
                     {usuario.puede_editar && (
                       <td className="acciones">
@@ -146,7 +146,7 @@ export function CursoDetalle() {
         )}
       </section>
 
-      <Modal titulo="Cambiar nombre del curso" abierto={ventana?.tipo === 'renombrar'} onCerrar={cerrar}>
+      <Modal titulo="Editar curso" abierto={ventana?.tipo === 'renombrar'} onCerrar={cerrar}>
         <CursoForm curso={curso} onGuardado={guardadoYRecargar} onCancelar={cerrar} />
       </Modal>
 

@@ -40,11 +40,11 @@ export function EmpleadoForm({ empleado, onGuardado, onCancelar }) {
       // varios ''. fecha_baja vacía significa "sigue en activo".
       num_empleado: valores.num_empleado.trim() || null,
       fecha_baja: valores.fecha_baja || null,
+      contrato: valores.contrato || null, // opcional
       // Obligatorios: null hace que la API responda "Este campo no puede ser
       // nulo", más claro que el error de formato que daría ''.
       grupo_profesional: valores.grupo_profesional || null,
       sede: valores.sede || null,
-      contrato: valores.contrato || null,
       fecha_antiguedad: valores.fecha_antiguedad || null,
     }
     try {
@@ -104,7 +104,7 @@ export function EmpleadoForm({ empleado, onGuardado, onCancelar }) {
             </select>
           )}
         </Campo>
-        <Campo etiqueta="Contrato" error={campos.contrato} ancho="tercio">
+        <Campo etiqueta="Contrato" error={campos.contrato} ayuda="Opcional" ancho="tercio">
           {(p) => (
             <select {...p} value={valores.contrato} onChange={cambiar('contrato')}>
               <option value="">Elige…</option>
@@ -115,7 +115,7 @@ export function EmpleadoForm({ empleado, onGuardado, onCancelar }) {
           )}
         </Campo>
 
-        <Campo etiqueta="Fecha de antigüedad" error={campos.fecha_antiguedad} ancho="medio">
+        <Campo etiqueta="Fecha de antigüedad" error={campos.fecha_antiguedad} ayuda="Opcional" ancho="medio">
           {(p) => (
             <input {...p} type="date" value={valores.fecha_antiguedad} onChange={cambiar('fecha_antiguedad')} />
           )}

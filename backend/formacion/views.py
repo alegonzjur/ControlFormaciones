@@ -1,9 +1,12 @@
+from decimal import Decimal
+
 from django.contrib.auth import authenticate, login, logout
-from django.db.models import Count, Prefetch, ProtectedError, Sum
+from django.db.models import Count, F, Prefetch, ProtectedError, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -11,7 +14,8 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .authentication import SesionConCsrfSiempre
-from .models import Curso, Empleado, Formacion, Sede, TipoContrato
+from .exportacion import DECIMAL, ENTERO, FECHA, TEXTO, construir_xlsx, respuesta_xlsx
+from .models import Curso, Empleado, Exportacion, Formacion, Modalidad, Sede, TipoContrato
 from .permissions import PermisosPorModelo
 from .serializers import (
     CursoResumenSerializer,
@@ -19,6 +23,7 @@ from .serializers import (
     EmpleadoResumenSerializer,
     EmpleadoSerializer,
     FormacionSerializer,
+    ModalidadSerializer,
     SedeSerializer,
     TipoContratoSerializer,
 )
@@ -76,10 +81,11 @@ class EmpleadoViewSet(BaseViewSet):
     def get_queryset(self):
         qs = Empleado.objects.select_related("sede", "contrato")
 
-        if self.action == "list":
+        # La exportación usa el mismo queryset (anotado y filtrado) que el listado
+        if self.action in ("list", "exportar"):
             qs = qs.annotate(
                 num_cursos=Count("formaciones"),
-                total_horas=Coalesce(Sum("formaciones__horas"), 0),
+                total_horas=Coalesce(Sum("formaciones__horas"), Decimal("0")),
                 # Orden explícito: con annotate+Count/Sum Django ignora el
                 # Meta.ordering, y sin orden la paginación podría repetir o
                 # saltarse empleados entre páginas. "id" desempata homónimos.
@@ -94,18 +100,57 @@ class EmpleadoViewSet(BaseViewSet):
                 Prefetch(
                     "formaciones",
                     queryset=Formacion.objects.select_related("curso").order_by(
-                        "-fecha_realizacion"
+                        F("fecha_realizacion").desc(nulls_last=True)
                     ),
                 )
             )
         return qs
+
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        """Excel con el listado de empleados; acepta los mismos filtros que el listado.
+
+        /api/empleados/exportar/?search=texto&activo=true|false
+        Permiso: el de lectura (view_empleado), como el listado.
+        """
+        empleados = list(self.filter_queryset(self.get_queryset()))
+        columnas = [
+            ("Nº empleado", TEXTO, 14),
+            ("Nombre", TEXTO, 18),
+            ("Primer apellido", TEXTO, 20),
+            ("Segundo apellido", TEXTO, 20),
+            ("Grupo profesional", TEXTO, 12),
+            ("Sede", TEXTO, 20),
+            ("Contrato", TEXTO, 20),
+            ("Fecha de antigüedad", FECHA, 18),
+            ("Fecha de baja", FECHA, 14),
+            ("Situación", TEXTO, 11),
+            ("Nº de cursos", ENTERO, 12),
+            ("Total de horas", DECIMAL, 14),
+        ]
+        filas = (
+            (
+                e.num_empleado, e.nombre, e.apellido1, e.apellido2,
+                e.grupo_profesional, e.sede.nombre, e.contrato.nombre if e.contrato else None,
+                e.fecha_antiguedad, e.fecha_baja,
+                "Activo" if e.activo else "De baja",
+                e.num_cursos, e.total_horas,
+            )
+            for e in empleados
+        )
+        contenido = construir_xlsx("Empleados", columnas, filas)
+        return respuesta_xlsx(
+            request, Exportacion.Tipo.EMPLEADOS, "empleados", contenido,
+            {"search": request.query_params.get("search"), "activo": request.query_params.get("activo")},
+            len(empleados),
+        )
 
 
 # --- Cursos --------------------------------------------------------------------
 
 class CursoViewSet(BaseViewSet):
     """
-    list:     /api/cursos/?search=texto
+    list:     /api/cursos/?search=texto&modalidad=<id>|sin
     retrieve: /api/cursos/{id}/  (ficha con todos sus empleados y niveles)
     """
 
@@ -120,11 +165,17 @@ class CursoViewSet(BaseViewSet):
         return CursoResumenSerializer if self.action == "list" else CursoSerializer
 
     def get_queryset(self):
-        qs = Curso.objects.all()
+        qs = Curso.objects.select_related("modalidad")
         if self.action == "list":
             qs = qs.annotate(
                 num_empleados=Count("formaciones__empleado", distinct=True)
             ).order_by("nombre", "id")  # mismo motivo que en EmpleadoViewSet
+            # ?modalidad=<id> filtra por modalidad; ?modalidad=sin, los cursos sin ella.
+            modalidad = self.request.query_params.get("modalidad")
+            if modalidad == "sin":
+                qs = qs.filter(modalidad__isnull=True)
+            elif modalidad and modalidad.isdigit():
+                qs = qs.filter(modalidad_id=int(modalidad))
         else:
             qs = qs.prefetch_related(
                 Prefetch(
@@ -139,9 +190,85 @@ class CursoViewSet(BaseViewSet):
 
 # --- Formaciones (alta/edición/borrado de un curso de un empleado) ----------
 
+def _contiene_texto(texto, campos):
+    """Q que exige que CADA palabra aparezca (sin tildes) en alguno de los campos.
+
+    Mismo criterio que SearchFilter en los listados.
+    """
+    condicion = Q()
+    for palabra in texto.split():
+        alguno = Q()
+        for campo in campos:
+            alguno |= Q(**{f"{campo}__icontains": palabra})
+        condicion &= alguno
+    return condicion
+
+
 class FormacionViewSet(BaseViewSet):
     serializer_class = FormacionSerializer
     queryset = Formacion.objects.select_related("empleado", "curso")
+
+    @action(detail=False, methods=["get"], url_path="exportar")
+    def exportar(self, request):
+        """Excel plano: una fila por formación, listo para filtrar o hacer tablas dinámicas.
+
+        /api/formaciones/exportar/?empleado=texto&curso=texto&modalidad=<id>|sin&activo=true|false
+        Permiso: view_formacion (el rol Lector puede exportar).
+        """
+        p = request.query_params
+        qs = Formacion.objects.select_related(
+            "empleado__sede", "empleado__contrato", "curso__modalidad"
+        ).order_by(
+            "empleado__apellido1", "empleado__apellido2", "empleado__nombre",
+            "curso__nombre", "nivel", "id",
+        )
+        if p.get("empleado"):
+            qs = qs.filter(_contiene_texto(p["empleado"], [
+                "empleado__nombre__unaccent", "empleado__apellido1__unaccent",
+                "empleado__apellido2__unaccent", "empleado__num_empleado",
+            ]))
+        if p.get("curso"):
+            qs = qs.filter(_contiene_texto(p["curso"], ["curso__nombre__unaccent"]))
+        if p.get("modalidad") == "sin":
+            qs = qs.filter(curso__modalidad__isnull=True)
+        elif p.get("modalidad", "").isdigit():
+            qs = qs.filter(curso__modalidad_id=int(p["modalidad"]))
+        if p.get("activo") == "true":
+            qs = qs.filter(empleado__fecha_baja__isnull=True)
+        elif p.get("activo") == "false":
+            qs = qs.filter(empleado__fecha_baja__isnull=False)
+
+        formaciones = list(qs)
+        columnas = [
+            ("Nº empleado", TEXTO, 14),
+            ("Empleado", TEXTO, 34),
+            ("Grupo profesional", TEXTO, 12),
+            ("Sede", TEXTO, 20),
+            ("Contrato", TEXTO, 20),
+            ("Situación", TEXTO, 11),
+            ("Curso", TEXTO, 44),
+            ("Modalidad", TEXTO, 16),
+            ("Nivel", TEXTO, 10),
+            ("Horas", DECIMAL, 8),
+            ("Fecha de realización", FECHA, 20),
+        ]
+        filas = (
+            (
+                f.empleado.num_empleado, f.empleado.nombre_completo,
+                f.empleado.grupo_profesional, f.empleado.sede.nombre,
+                f.empleado.contrato.nombre if f.empleado.contrato else None,
+                "Activo" if f.empleado.activo else "De baja",
+                f.curso.nombre, f.curso.modalidad.nombre if f.curso.modalidad else None,
+                f.nivel, f.horas, f.fecha_realizacion,
+            )
+            for f in formaciones
+        )
+        contenido = construir_xlsx("Formaciones", columnas, filas)
+        return respuesta_xlsx(
+            request, Exportacion.Tipo.FORMACIONES, "formaciones", contenido,
+            {k: p.get(k) for k in ("empleado", "curso", "modalidad", "activo")},
+            len(formaciones),
+        )
 
 
 # --- Catálogos para desplegables (sin paginar) -------------------------------
@@ -151,6 +278,13 @@ class SedeViewSet(BaseViewSet):
     queryset = Sede.objects.all()
     pagination_class = None
     mensaje_borrado_protegido = "No se puede borrar una sede con empleados asignados."
+
+
+class ModalidadViewSet(BaseViewSet):
+    serializer_class = ModalidadSerializer
+    queryset = Modalidad.objects.all()
+    pagination_class = None
+    mensaje_borrado_protegido = "No se puede borrar una modalidad con cursos asignados."
 
 
 class TipoContratoViewSet(BaseViewSet):

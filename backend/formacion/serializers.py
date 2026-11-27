@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.serializers import as_serializer_error
 from rest_framework.settings import api_settings
 
-from .models import Curso, Empleado, Formacion, Sede, TipoContrato
+from .models import Curso, Empleado, Formacion, Modalidad, Sede, TipoContrato
 
 
 class ValidacionModeloMixin:
@@ -47,6 +47,12 @@ class SedeSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
 class TipoContratoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
     class Meta:
         model = TipoContrato
+        fields = ["id", "nombre"]
+
+
+class ModalidadSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
+    class Meta:
+        model = Modalidad
         fields = ["id", "nombre"]
 
 
@@ -96,11 +102,11 @@ class EmpleadoResumenSerializer(serializers.ModelSerializer):
 
     nombre_completo = serializers.CharField(read_only=True)
     sede = serializers.CharField(source="sede.nombre", read_only=True)
-    contrato = serializers.CharField(source="contrato.nombre", read_only=True)
+    contrato = serializers.CharField(source="contrato.nombre", read_only=True, default=None)
     activo = serializers.BooleanField(read_only=True)
     # Calculados en la consulta (annotate) de la vista
     num_cursos = serializers.IntegerField(read_only=True)
-    total_horas = serializers.IntegerField(read_only=True)
+    total_horas = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     class Meta:
         model = Empleado
@@ -129,7 +135,7 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
 
     nombre_completo = serializers.CharField(read_only=True)
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True)
-    contrato_nombre = serializers.CharField(source="contrato.nombre", read_only=True)
+    contrato_nombre = serializers.CharField(source="contrato.nombre", read_only=True, default=None)
     activo = serializers.BooleanField(read_only=True)
     formaciones = FormacionDeEmpleadoSerializer(many=True, read_only=True)
 
@@ -158,15 +164,17 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
 
 class CursoResumenSerializer(serializers.ModelSerializer):
     num_empleados = serializers.IntegerField(read_only=True)
+    modalidad_nombre = serializers.CharField(source="modalidad.nombre", read_only=True, default=None)
 
     class Meta:
         model = Curso
-        fields = ["id", "nombre", "num_empleados"]
+        fields = ["id", "nombre", "modalidad", "modalidad_nombre", "num_empleados"]
 
 
 class CursoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
+    modalidad_nombre = serializers.CharField(source="modalidad.nombre", read_only=True, default=None)
     formaciones = FormacionDeCursoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Curso
-        fields = ["id", "nombre", "formaciones"]
+        fields = ["id", "nombre", "modalidad", "modalidad_nombre", "formaciones"]

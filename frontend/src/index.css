@@ -207,6 +207,7 @@ select {
 
 .encabezado__acciones {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -803,4 +804,45 @@ select {
   .tabla-contenedor {
     transition: none;
   }
+}
+
+/* --- Selector con botón al lado (p. ej. modalidad + "Nueva") ----------------- */
+
+.campo__con-boton {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.campo__con-boton > select,
+.campo__con-boton > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.campo__con-boton > .boton {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* --- Filtro desplegable del listado de cursos ------------------------------ */
+
+.filtro-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.filtro-selector label {
+  font-weight: 600;
+  color: var(--tinta-suave);
+}
+
+.filtro-selector select {
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
 }

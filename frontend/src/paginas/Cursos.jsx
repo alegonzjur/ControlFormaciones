@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Buscador } from '../componentes/Buscador'
+import { BotonExportar } from '../componentes/BotonExportar'
 import { Aviso } from '../componentes/Formulario'
 import { Modal } from '../componentes/Modal'
 import { Paginacion } from '../componentes/Paginacion'
@@ -16,9 +17,12 @@ export function Cursos() {
   const [creando, setCreando] = useState(false)
 
   const q = params.get('q') ?? ''
+  const modalidad = params.get('modalidad') ?? ''
   const pagina = Number(params.get('pagina')) || 1
+  const modalidades = useApi('/modalidades/')
   const { datos, error, cargando } = useApi('/cursos/', {
     search: q,
+    modalidad,
     page: pagina > 1 ? pagina : undefined,
   })
 
@@ -36,11 +40,19 @@ export function Cursos() {
     <>
       <div className="encabezado">
         <h1>Cursos</h1>
-        {usuario.puede_editar && (
-          <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
-            Nuevo curso
-          </button>
-        )}
+        <div className="encabezado__acciones">
+          <BotonExportar
+            ruta="/formaciones/exportar/"
+            params={{ curso: q, modalidad }}
+            texto="Exportar formaciones"
+            nombrePorDefecto="formaciones.xlsx"
+          />
+          {usuario.puede_editar && (
+            <button type="button" className="boton boton--primario" onClick={() => setCreando(true)}>
+              Nuevo curso
+            </button>
+          )}
+        </div>
       </div>
 
       <Buscador
@@ -53,12 +65,27 @@ export function Cursos() {
         singular="curso"
       />
 
+      <div className="filtro-selector">
+        <label htmlFor="filtro-modalidad">Modalidad</label>
+        <select
+          id="filtro-modalidad"
+          value={modalidad}
+          onChange={(e) => actualizar({ modalidad: e.target.value })}
+        >
+          <option value="">Todas las modalidades</option>
+          <option value="sin">Sin modalidad</option>
+          {modalidades.datos?.map((m) => (
+            <option key={m.id} value={m.id}>{m.nombre}</option>
+          ))}
+        </select>
+      </div>
+
       <Aviso mensajes={error?.message} />
 
       {datos && datos.results.length === 0 && (
         <p className="vacio">
-          {q
-            ? `Ningún curso coincide con «${q}». Prueba con una sola palabra del nombre.`
+          {q || modalidad
+            ? 'Ningún curso coincide con la búsqueda o el filtro. Prueba con una sola palabra del nombre o quita el filtro.'
             : 'Todavía no hay cursos en el catálogo.'}
         </p>
       )}
@@ -69,6 +96,7 @@ export function Cursos() {
             <thead>
               <tr>
                 <th scope="col">Curso</th>
+                <th scope="col">Modalidad</th>
                 <th scope="col" className="num">Empleados</th>
               </tr>
             </thead>
@@ -83,6 +111,7 @@ export function Cursos() {
                   <td>
                     <Link to={`/cursos/${c.id}`} className="tabla__principal">{c.nombre}</Link>
                   </td>
+                  <td>{c.modalidad_nombre ?? '—'}</td>
                   <td className="num">{c.num_empleados}</td>
                 </tr>
               ))}
