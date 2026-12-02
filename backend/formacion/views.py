@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import authenticate, login, logout
@@ -35,6 +36,40 @@ class Conflicto(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_detail = "No se puede borrar porque tiene registros asociados."
     default_code = "conflicto"
+
+
+PARAMS_FILTRO_EMPLEADO = ("activo", "grupo", "sede", "contrato", "antiguedad_desde")
+
+
+def filtrar_por_empleado(qs, p, prefijo=""):
+    """Aplica a `qs` los filtros de empleado (situación, grupo, sede, contrato, antigüedad).
+
+    `p` son los query params. `prefijo` es la ruta hasta el empleado: "" para
+    Empleado y "empleado__" para Formacion. Los valores no válidos se ignoran.
+      activo=true|false · grupo=PAS|PDI · sede=<id> · contrato=<id>|sin
+      antiguedad_desde=AAAA-MM-DD (incluida: fecha_antiguedad >= esa fecha;
+      los empleados sin fecha de antigüedad quedan fuera)
+    """
+    if p.get("activo") == "true":
+        qs = qs.filter(**{f"{prefijo}fecha_baja__isnull": True})
+    elif p.get("activo") == "false":
+        qs = qs.filter(**{f"{prefijo}fecha_baja__isnull": False})
+    if p.get("grupo") in Empleado.GrupoProfesional.values:
+        qs = qs.filter(**{f"{prefijo}grupo_profesional": p["grupo"]})
+    if p.get("sede", "").isdigit():
+        qs = qs.filter(**{f"{prefijo}sede_id": int(p["sede"])})
+    if p.get("contrato") == "sin":
+        qs = qs.filter(**{f"{prefijo}contrato__isnull": True})
+    elif p.get("contrato", "").isdigit():
+        qs = qs.filter(**{f"{prefijo}contrato_id": int(p["contrato"])})
+    if p.get("antiguedad_desde"):
+        try:
+            desde = date.fromisoformat(p["antiguedad_desde"])
+        except ValueError:
+            desde = None
+        if desde:
+            qs = qs.filter(**{f"{prefijo}fecha_antiguedad__gte": desde})
+    return qs
 
 
 class BaseViewSet(viewsets.ModelViewSet):
@@ -90,11 +125,7 @@ class EmpleadoViewSet(BaseViewSet):
                 # Meta.ordering, y sin orden la paginación podría repetir o
                 # saltarse empleados entre páginas. "id" desempata homónimos.
             ).order_by("apellido1", "apellido2", "nombre", "id")
-            activo = self.request.query_params.get("activo")
-            if activo == "true":
-                qs = qs.filter(fecha_baja__isnull=True)
-            elif activo == "false":
-                qs = qs.filter(fecha_baja__isnull=False)
+            qs = filtrar_por_empleado(qs, self.request.query_params)
         else:
             qs = qs.prefetch_related(
                 Prefetch(
@@ -141,7 +172,7 @@ class EmpleadoViewSet(BaseViewSet):
         contenido = construir_xlsx("Empleados", columnas, filas)
         return respuesta_xlsx(
             request, Exportacion.Tipo.EMPLEADOS, "empleados", contenido,
-            {"search": request.query_params.get("search"), "activo": request.query_params.get("activo")},
+            {k: request.query_params.get(k) for k in ("search", *PARAMS_FILTRO_EMPLEADO)},
             len(empleados),
         )
 
@@ -233,10 +264,7 @@ class FormacionViewSet(BaseViewSet):
             qs = qs.filter(curso__modalidad__isnull=True)
         elif p.get("modalidad", "").isdigit():
             qs = qs.filter(curso__modalidad_id=int(p["modalidad"]))
-        if p.get("activo") == "true":
-            qs = qs.filter(empleado__fecha_baja__isnull=True)
-        elif p.get("activo") == "false":
-            qs = qs.filter(empleado__fecha_baja__isnull=False)
+        qs = filtrar_por_empleado(qs, p, prefijo="empleado__")
 
         formaciones = list(qs)
         columnas = [
@@ -266,7 +294,7 @@ class FormacionViewSet(BaseViewSet):
         contenido = construir_xlsx("Formaciones", columnas, filas)
         return respuesta_xlsx(
             request, Exportacion.Tipo.FORMACIONES, "formaciones", contenido,
-            {k: p.get(k) for k in ("empleado", "curso", "modalidad", "activo")},
+            {k: p.get(k) for k in ("empleado", "curso", "modalidad", *PARAMS_FILTRO_EMPLEADO)},
             len(formaciones),
         )
 

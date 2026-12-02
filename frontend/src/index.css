@@ -839,6 +839,19 @@ select {
   color: var(--tinta-suave);
 }
 
+.filtros-selectores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin: 0 0 1.25rem;
+}
+
+.filtros-selectores .filtro-selector {
+  margin: 0;
+}
+
+.filtro-selector input[type='date'],
 .filtro-selector select {
   height: 2.5rem;
   padding: 0 0.75rem;
