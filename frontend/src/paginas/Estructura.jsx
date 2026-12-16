@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useSesion } from '../sesion/contexto'
 
-// Cabecera con las dos pestañas y la sesión; el contenido va en <Outlet />.
+// Cabecera con las pestañas y la sesión; el contenido va en <Outlet />.
 export function Estructura() {
   const { usuario, cerrarSesion } = useSesion()
   const navegar = useNavigate()
@@ -21,6 +21,7 @@ export function Estructura() {
           <nav className="pestanas" aria-label="Secciones">
             <NavLink to="/empleados" className="pestana">Empleados</NavLink>
             <NavLink to="/cursos" className="pestana">Cursos</NavLink>
+            <NavLink to="/estancias" className="pestana">Estancias</NavLink>
           </nav>
           <div className="cabecera__usuario">
             <span>

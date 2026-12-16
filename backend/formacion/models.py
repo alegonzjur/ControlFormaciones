@@ -212,6 +212,83 @@ class Formacion(models.Model):
             )
 
 
+# --- Estancias ----------------------------------------------------------------
+
+class Institucion(models.Model):
+    """Centro donde se realiza una estancia. Catálogo que crece al registrar estancias."""
+
+    nombre = models.CharField("nombre", max_length=100)
+
+    class Meta:
+        verbose_name = "institución"
+        verbose_name_plural = "instituciones"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="institucion_nombre_unico",
+                violation_error_message="Ya existe una institución con ese nombre.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Servicio(models.Model):
+    """Servicio o unidad en la que se hace la estancia; común a todas las instituciones."""
+
+    nombre = models.CharField("nombre", max_length=100)
+
+    class Meta:
+        verbose_name = "servicio"
+        verbose_name_plural = "servicios"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="servicio_nombre_unico",
+                violation_error_message="Ya existe un servicio con ese nombre.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Estancia(models.Model):
+    """Periodo que un empleado pasa en un servicio de una institución."""
+
+    empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="estancias")
+    institucion = models.ForeignKey(
+        Institucion, on_delete=models.PROTECT, related_name="estancias", verbose_name="institución"
+    )
+    servicio = models.ForeignKey(Servicio, on_delete=models.PROTECT, related_name="estancias")
+    fecha_inicio = models.DateField("fecha de inicio")
+    # Vacía mientras la estancia sigue en curso. Se admiten fechas futuras (estancias previstas).
+    fecha_fin = models.DateField("fecha de fin", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "estancia"
+        verbose_name_plural = "estancias"
+        ordering = ["-fecha_inicio", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=F("fecha_inicio")),
+                name="estancia_fin_posterior_inicio",
+                violation_error_message="La fecha de fin no puede ser anterior a la de inicio.",
+            ),
+            models.UniqueConstraint(
+                fields=["empleado", "institucion", "servicio", "fecha_inicio"],
+                name="estancia_sin_duplicados",
+                violation_error_message="Este empleado ya tiene registrada esta estancia con esa fecha de inicio.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.empleado} – {self.institucion} ({self.servicio})"
+
+
 # --- Registro de exportaciones -----------------------------------------------
 
 class Exportacion(models.Model):

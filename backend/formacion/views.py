@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import authenticate, login, logout
+from django.db import transaction
 from django.db.models import Count, F, Prefetch, ProtectedError, Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils.decorators import method_decorator
@@ -16,16 +17,31 @@ from rest_framework.views import APIView
 
 from .authentication import SesionConCsrfSiempre
 from .exportacion import DECIMAL, ENTERO, FECHA, TEXTO, construir_xlsx, respuesta_xlsx
-from .models import Curso, Empleado, Exportacion, Formacion, Modalidad, Sede, TipoContrato
+from .models import (
+    Curso,
+    Empleado,
+    Estancia,
+    Exportacion,
+    Formacion,
+    Institucion,
+    Modalidad,
+    Sede,
+    Servicio,
+    TipoContrato,
+)
 from .permissions import PermisosPorModelo
 from .serializers import (
     CursoResumenSerializer,
     CursoSerializer,
     EmpleadoResumenSerializer,
     EmpleadoSerializer,
+    EstanciaResumenSerializer,
+    EstanciaSerializer,
     FormacionSerializer,
+    InstitucionSerializer,
     ModalidadSerializer,
     SedeSerializer,
+    ServicioSerializer,
     TipoContratoSerializer,
 )
 
@@ -106,8 +122,8 @@ class EmpleadoViewSet(BaseViewSet):
     ]
     ordering_fields = ["apellido1", "fecha_antiguedad", "num_cursos", "total_horas"]
     mensaje_borrado_protegido = (
-        "No se puede borrar un empleado con formaciones registradas. "
-        "Borra antes sus formaciones o registra su fecha de baja."
+        "No se puede borrar un empleado con formaciones o estancias registradas. "
+        "Borra antes sus formaciones y estancias o registra su fecha de baja."
     )
 
     def get_serializer_class(self):
@@ -133,7 +149,13 @@ class EmpleadoViewSet(BaseViewSet):
                     queryset=Formacion.objects.select_related("curso").order_by(
                         F("fecha_realizacion").desc(nulls_last=True)
                     ),
-                )
+                ),
+                Prefetch(
+                    "estancias",
+                    queryset=Estancia.objects.select_related("institucion", "servicio").order_by(
+                        "-fecha_inicio", "id"
+                    ),
+                ),
             )
         return qs
 
@@ -297,6 +319,73 @@ class FormacionViewSet(BaseViewSet):
             {k: p.get(k) for k in ("empleado", "curso", "modalidad", *PARAMS_FILTRO_EMPLEADO)},
             len(formaciones),
         )
+
+
+# --- Estancias ------------------------------------------------------------------
+
+class EstanciaViewSet(BaseViewSet):
+    """
+    list:  /api/estancias/?search=texto  (empleado, institución o servicio)
+    El alta y la edición aceptan institucion_nueva / servicio_nueva (ver EstanciaSerializer).
+    """
+
+    queryset = Estancia.objects.select_related("empleado", "institucion", "servicio")
+    search_fields = [
+        "empleado__nombre__unaccent",
+        "empleado__apellido1__unaccent",
+        "empleado__apellido2__unaccent",
+        "empleado__num_empleado",
+        "institucion__nombre__unaccent",
+        "servicio__nombre__unaccent",
+    ]
+    ordering_fields = [
+        "fecha_inicio",
+        "fecha_fin",
+        "empleado__apellido1",
+        "institucion__nombre",
+        "servicio__nombre",
+    ]
+
+    def get_serializer_class(self):
+        return EstanciaResumenSerializer if self.action == "list" else EstanciaSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "list":
+            # Orden explícito, igual que en los demás listados: la paginación no repite filas.
+            qs = qs.order_by("-fecha_inicio", "id")
+        return qs
+
+    # El serializer crea la institución/servicio nuevos al validar. Con la
+    # transacción, si la validación del modelo falla después se deshace todo.
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+
+class CatalogoBuscableViewSet(viewsets.ReadOnlyModelViewSet):
+    """Catálogo de solo lectura, paginado y con ?search=, para los buscadores del formulario.
+
+    Las instituciones y servicios no se crean ni se editan aquí: nacen al guardar
+    una estancia (ver EstanciaSerializer).
+    """
+
+    permission_classes = [PermisosPorModelo]
+    search_fields = ["nombre__unaccent"]
+
+
+class InstitucionViewSet(CatalogoBuscableViewSet):
+    serializer_class = InstitucionSerializer
+    queryset = Institucion.objects.order_by("nombre", "id")
+
+
+class ServicioViewSet(CatalogoBuscableViewSet):
+    serializer_class = ServicioSerializer
+    queryset = Servicio.objects.order_by("nombre", "id")
 
 
 # --- Catálogos para desplegables (sin paginar) -------------------------------

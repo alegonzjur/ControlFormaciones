@@ -441,6 +441,11 @@ select {
   font-weight: 560;
 }
 
+/* Separación entre secciones seguidas (Cursos completados / Estancias) */
+.seccion + .seccion {
+  margin-top: 2.5rem;
+}
+
 .seccion__cabecera {
   display: flex;
   align-items: center;
@@ -697,6 +702,12 @@ select {
 
 .autocompletar__lista .autocompletar__vacio {
   cursor: default;
+  color: var(--tinta-suave);
+}
+
+.autocompletar__aviso {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
   color: var(--tinta-suave);
 }
 

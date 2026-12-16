@@ -6,7 +6,19 @@ de construir la API y React. Refleja las dos "pestañas" de la app:
 
 from django.contrib import admin
 
-from .models import Curso, Empleado, Exportacion, Formacion, Importacion, Modalidad, Sede, TipoContrato
+from .models import (
+    Curso,
+    Empleado,
+    Estancia,
+    Exportacion,
+    Formacion,
+    Importacion,
+    Institucion,
+    Modalidad,
+    Sede,
+    Servicio,
+    TipoContrato,
+)
 
 
 # --- Inlines: la tabla intermedia vista desde cada lado ----------------------
@@ -113,6 +125,31 @@ class ModalidadAdmin(admin.ModelAdmin):
 @admin.register(TipoContrato)
 class TipoContratoAdmin(admin.ModelAdmin):
     search_fields = ["nombre__unaccent"]
+
+
+@admin.register(Institucion)
+class InstitucionAdmin(admin.ModelAdmin):
+    search_fields = ["nombre__unaccent"]
+
+
+@admin.register(Servicio)
+class ServicioAdmin(admin.ModelAdmin):
+    search_fields = ["nombre__unaccent"]
+
+
+@admin.register(Estancia)
+class EstanciaAdmin(admin.ModelAdmin):
+    list_display = ["empleado", "institucion", "servicio", "fecha_inicio", "fecha_fin"]
+    search_fields = [
+        "empleado__nombre__unaccent",
+        "empleado__apellido1__unaccent",
+        "empleado__apellido2__unaccent",
+        "institucion__nombre__unaccent",
+        "servicio__nombre__unaccent",
+    ]
+    autocomplete_fields = ["empleado", "institucion", "servicio"]
+    list_select_related = ["empleado", "institucion", "servicio"]
+    date_hierarchy = "fecha_inicio"
 
 
 @admin.register(Exportacion)

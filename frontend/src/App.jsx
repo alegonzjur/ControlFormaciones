@@ -3,6 +3,7 @@ import { CursoDetalle } from './paginas/CursoDetalle'
 import { Cursos } from './paginas/Cursos'
 import { EmpleadoDetalle } from './paginas/EmpleadoDetalle'
 import { Empleados } from './paginas/Empleados'
+import { Estancias } from './paginas/Estancias'
 import { Estructura } from './paginas/Estructura'
 import { Login } from './paginas/Login'
 import { RequiereSesion } from './sesion/RequiereSesion'
@@ -37,6 +38,7 @@ export default function App() {
             <Route path="empleados/:id" element={<EmpleadoDetalle />} />
             <Route path="cursos" element={<Cursos />} />
             <Route path="cursos/:id" element={<CursoDetalle />} />
+            <Route path="estancias" element={<Estancias />} />
             <Route path="*" element={<NoEncontrada />} />
           </Route>
         </Routes>

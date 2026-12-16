@@ -29,6 +29,20 @@ export function plural(n, singular, pluralTexto = `${singular}s`) {
   return `${n.toLocaleString('es-ES')} ${n === 1 ? singular : pluralTexto}`
 }
 
+// --- Texto -------------------------------------------------------------------
+
+// Para comparar nombres como lo hace el servidor al crear catálogos: sin
+// mayúsculas, sin acentos y con los espacios colapsados.
+export function normalizar(texto) {
+  return texto
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ')
+}
+
 // --- Errores de la API -------------------------------------------------------
 
 // Separa los errores que devuelve DRF: { campo: ['msg'], non_field_errors: [...], detail }

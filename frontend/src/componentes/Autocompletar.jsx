@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { api } from '../api'
-import { useRetardo } from '../utilidades'
+import { normalizar, useRetardo } from '../utilidades'
 
 // Campo de texto que busca en la API mientras se escribe y deja elegir un
 // resultado. Se usa para elegir un curso (desde la ficha de un empleado) o un
@@ -11,6 +11,10 @@ import { useRetardo } from '../utilidades'
 // elegir, Esc para cerrar.
 //
 // valor: { id, etiqueta } | null
+//
+// Con `permitirNuevo` también sirve para nombres que todavía no existen: al
+// escribir, `valor` pasa a ser { id: null, etiqueta: <texto> } y quien lo usa
+// envía ese nombre para que el servidor lo cree al guardar.
 export function Autocompletar({
   ruta,
   etiquetaDe,
@@ -18,6 +22,7 @@ export function Autocompletar({
   valor,
   onCambiar,
   placeholder,
+  permitirNuevo = false,
   ...atributosInput // id, aria-invalid, aria-describedby (desde <Campo>)
 }) {
   const idLista = useId()
@@ -53,9 +58,11 @@ export function Autocompletar({
   }
 
   function alEscribir(e) {
-    setTexto(e.target.value)
+    const escrito = e.target.value
+    setTexto(escrito)
     setAbierto(true)
-    if (valor) onCambiar(null) // al editar el texto se pierde la selección
+    if (permitirNuevo) onCambiar(escrito.trim() ? { id: null, etiqueta: escrito } : null)
+    else if (valor) onCambiar(null) // al editar el texto se pierde la selección
   }
 
   function alPulsarTecla(e) {
@@ -78,6 +85,13 @@ export function Autocompletar({
 
   const idOpcion = (i) => `${idLista}-${i}`
   const mostrarLista = abierto
+  // Se avisa de que se creará solo cuando la búsqueda ya respondió y ningún
+  // resultado se llama igual (ignorando mayúsculas y acentos).
+  const seCreara =
+    permitirNuevo &&
+    valor?.id === null &&
+    respuesta.para === busqueda &&
+    !resultados.some((r) => normalizar(etiquetaDe(r)) === normalizar(valor.etiqueta))
 
   return (
     <div className="autocompletar">
@@ -119,11 +133,16 @@ export function Autocompletar({
           ))}
           {!cargando && resultados.length === 0 && (
             <li className="autocompletar__vacio" role="presentation">
-              {busqueda ? `Sin resultados para «${busqueda}»` : 'Todavía no hay registros'}
+              {permitirNuevo && busqueda
+                ? `Sin coincidencias: se creará «${busqueda.trim()}» al guardar`
+                : busqueda
+                  ? `Sin resultados para «${busqueda}»`
+                  : 'Todavía no hay registros'}
             </li>
           )}
         </ul>
       )}
+      {seCreara && <p className="autocompletar__aviso">Se creará «{valor.etiqueta.trim()}» al guardar</p>}
     </div>
   )
 }

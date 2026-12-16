@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.serializers import as_serializer_error
 from rest_framework.settings import api_settings
 
-from .models import Curso, Empleado, Formacion, Modalidad, Sede, TipoContrato
+from .models import Curso, Empleado, Estancia, Formacion, Institucion, Modalidad, Sede, Servicio, TipoContrato
 
 
 class ValidacionModeloMixin:
@@ -95,6 +95,137 @@ class FormacionSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
         fields = ["id", "empleado", "curso", "nivel", "horas", "fecha_realizacion"]
 
 
+# --- Estancias (alta / edición) ------------------------------------------------
+
+def _resolver_catalogo(modelo, existente, nombre, campo):
+    """Devuelve la institución/servicio que corresponde a una estancia.
+
+    Si llega `nombre`, reutiliza el registro que coincida ignorando mayúsculas,
+    acentos y espacios repetidos, o lo crea. Si no, devuelve `existente` (el id
+    elegido), que es obligatorio.
+    """
+    if nombre is None:
+        if existente is None:
+            raise serializers.ValidationError({campo: "Este campo es obligatorio."})
+        return existente
+    nombre = " ".join(nombre.split())
+    if not nombre:
+        raise serializers.ValidationError({campo: "Escribe un nombre."})
+    coincidencia = modelo.objects.filter(nombre__unaccent__iexact=nombre).first()
+    return coincidencia or modelo.objects.create(nombre=nombre)
+
+
+class EstanciaSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
+    """Alta y edición de una estancia.
+
+    Institución y servicio se envían como id (`institucion`, `servicio`) o, si
+    todavía no existen, como nombre (`institucion_nueva`, `servicio_nueva`).
+    """
+
+    institucion = serializers.PrimaryKeyRelatedField(
+        queryset=Institucion.objects.all(), required=False, allow_null=True
+    )
+    servicio = serializers.PrimaryKeyRelatedField(
+        queryset=Servicio.objects.all(), required=False, allow_null=True
+    )
+    institucion_nueva = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=100
+    )
+    servicio_nueva = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=100
+    )
+    institucion_nombre = serializers.CharField(source="institucion.nombre", read_only=True)
+    servicio_nombre = serializers.CharField(source="servicio.nombre", read_only=True)
+
+    class Meta:
+        model = Estancia
+        fields = [
+            "id",
+            "empleado",
+            "institucion",
+            "institucion_nombre",
+            "institucion_nueva",
+            "servicio",
+            "servicio_nombre",
+            "servicio_nueva",
+            "fecha_inicio",
+            "fecha_fin",
+        ]
+
+    def validate(self, attrs):
+        # Aquí se CREAN la institución y el servicio nuevos. Si la validación del
+        # modelo falla después, el viewset (create/update en transaction.atomic)
+        # revierte la creación y no quedan registros huérfanos.
+        errores = {}
+        for campo, modelo in (("institucion", Institucion), ("servicio", Servicio)):
+            nombre = attrs.pop(f"{campo}_nueva", None)
+            # El formulario envía "" junto al id cuando se elige un registro existente
+            if not nombre and attrs.get(campo) is not None:
+                nombre = None
+            try:
+                attrs[campo] = _resolver_catalogo(modelo, attrs.get(campo), nombre, campo)
+            except serializers.ValidationError as exc:
+                errores.update(exc.detail)
+        if errores:
+            raise serializers.ValidationError(errores)
+        return super().validate(attrs)
+
+
+class EstanciaResumenSerializer(serializers.ModelSerializer):
+    """Una fila del listado de estancias."""
+
+    empleado_nombre = serializers.CharField(source="empleado.nombre_completo", read_only=True)
+    empleado_activo = serializers.BooleanField(source="empleado.activo", read_only=True)
+    institucion_nombre = serializers.CharField(source="institucion.nombre", read_only=True)
+    servicio_nombre = serializers.CharField(source="servicio.nombre", read_only=True)
+
+    class Meta:
+        model = Estancia
+        fields = [
+            "id",
+            "empleado",
+            "empleado_nombre",
+            "empleado_activo",
+            "institucion",
+            "institucion_nombre",
+            "servicio",
+            "servicio_nombre",
+            "fecha_inicio",
+            "fecha_fin",
+        ]
+
+
+class EstanciaDeEmpleadoSerializer(serializers.ModelSerializer):
+    """Una fila de la ficha del empleado: dónde y cuándo hizo la estancia."""
+
+    institucion_nombre = serializers.CharField(source="institucion.nombre", read_only=True)
+    servicio_nombre = serializers.CharField(source="servicio.nombre", read_only=True)
+
+    class Meta:
+        model = Estancia
+        fields = [
+            "id",
+            "institucion",
+            "institucion_nombre",
+            "servicio",
+            "servicio_nombre",
+            "fecha_inicio",
+            "fecha_fin",
+        ]
+
+
+class InstitucionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Institucion
+        fields = ["id", "nombre"]
+
+
+class ServicioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Servicio
+        fields = ["id", "nombre"]
+
+
 # --- Empleados -----------------------------------------------------------------
 
 class EmpleadoResumenSerializer(serializers.ModelSerializer):
@@ -138,6 +269,7 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
     contrato_nombre = serializers.CharField(source="contrato.nombre", read_only=True, default=None)
     activo = serializers.BooleanField(read_only=True)
     formaciones = FormacionDeEmpleadoSerializer(many=True, read_only=True)
+    estancias = EstanciaDeEmpleadoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Empleado
@@ -157,6 +289,7 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
             "fecha_baja",
             "activo",
             "formaciones",
+            "estancias",
         ]
 
 

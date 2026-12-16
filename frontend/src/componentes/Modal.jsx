@@ -17,7 +17,12 @@ export function Modal({ titulo, abierto, onCerrar, children, ancho = 'normal' })
       ref={ref}
       className={`modal modal--${ancho}`}
       aria-labelledby={idTitulo}
-      onClose={onCerrar}
+      // React propaga "close" por el árbol de componentes: sin esta comprobación,
+      // cerrar un modal anidado (p. ej. «Nuevo empleado» dentro de una estancia)
+      // cerraría también el modal que lo contiene.
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onCerrar()
+      }}
     >
       <div className="modal__cabecera">
         <h2 id={idTitulo}>{titulo}</h2>
