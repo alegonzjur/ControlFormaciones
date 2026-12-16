@@ -18,9 +18,11 @@ from rest_framework.views import APIView
 from .authentication import SesionConCsrfSiempre
 from .exportacion import DECIMAL, ENTERO, FECHA, TEXTO, construir_xlsx, respuesta_xlsx
 from .models import (
+    Asistencia,
     Curso,
     Empleado,
     Estancia,
+    Evento,
     Exportacion,
     Formacion,
     Institucion,
@@ -31,12 +33,15 @@ from .models import (
 )
 from .permissions import PermisosPorModelo
 from .serializers import (
+    AsistenciaResumenSerializer,
+    AsistenciaSerializer,
     CursoResumenSerializer,
     CursoSerializer,
     EmpleadoResumenSerializer,
     EmpleadoSerializer,
     EstanciaResumenSerializer,
     EstanciaSerializer,
+    EventoSerializer,
     FormacionSerializer,
     InstitucionSerializer,
     ModalidadSerializer,
@@ -122,8 +127,8 @@ class EmpleadoViewSet(BaseViewSet):
     ]
     ordering_fields = ["apellido1", "fecha_antiguedad", "num_cursos", "total_horas"]
     mensaje_borrado_protegido = (
-        "No se puede borrar un empleado con formaciones o estancias registradas. "
-        "Borra antes sus formaciones y estancias o registra su fecha de baja."
+        "No se puede borrar un empleado con formaciones, estancias o asistencias a jornadas y "
+        "congresos registradas. Borra antes esos registros o registra su fecha de baja."
     )
 
     def get_serializer_class(self):
@@ -155,6 +160,10 @@ class EmpleadoViewSet(BaseViewSet):
                     queryset=Estancia.objects.select_related("institucion", "servicio").order_by(
                         "-fecha_inicio", "id"
                     ),
+                ),
+                Prefetch(
+                    "asistencias",
+                    queryset=Asistencia.objects.select_related("evento").order_by("-fecha_inicio", "id"),
                 ),
             )
         return qs
@@ -367,6 +376,42 @@ class EstanciaViewSet(BaseViewSet):
         return super().update(request, *args, **kwargs)
 
 
+# --- Jornadas y congresos ---------------------------------------------------------
+
+class AsistenciaViewSet(BaseViewSet):
+    """Asistencias a jornadas y congresos. El alta y la edición aceptan evento_nueva (ver AsistenciaSerializer)."""
+
+    queryset = Asistencia.objects.select_related("empleado", "evento")
+    search_fields = [
+        "empleado__nombre__unaccent",
+        "empleado__apellido1__unaccent",
+        "empleado__apellido2__unaccent",
+        "empleado__num_empleado",
+        "evento__nombre__unaccent",
+    ]
+    ordering_fields = ["fecha_inicio", "fecha_fin", "empleado__apellido1", "evento__nombre"]
+
+    def get_serializer_class(self):
+        return AsistenciaResumenSerializer if self.action == "list" else AsistenciaSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "list":
+            # Orden explícito, igual que en los demás listados: la paginación no repite filas.
+            qs = qs.order_by("-fecha_inicio", "id")
+        return qs
+
+    # El serializer crea el evento nuevo al validar. Con la transacción, si la
+    # validación del modelo falla después se deshace todo.
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        return super().create(request, *args, **kwargs)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+
 class CatalogoBuscableViewSet(viewsets.ReadOnlyModelViewSet):
     """Catálogo de solo lectura, paginado y con ?search=, para los buscadores del formulario.
 
@@ -381,6 +426,11 @@ class CatalogoBuscableViewSet(viewsets.ReadOnlyModelViewSet):
 class InstitucionViewSet(CatalogoBuscableViewSet):
     serializer_class = InstitucionSerializer
     queryset = Institucion.objects.order_by("nombre", "id")
+
+
+class EventoViewSet(CatalogoBuscableViewSet):
+    serializer_class = EventoSerializer
+    queryset = Evento.objects.order_by("nombre", "id")
 
 
 class ServicioViewSet(CatalogoBuscableViewSet):

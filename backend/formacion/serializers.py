@@ -6,7 +6,19 @@ from rest_framework import serializers
 from rest_framework.serializers import as_serializer_error
 from rest_framework.settings import api_settings
 
-from .models import Curso, Empleado, Estancia, Formacion, Institucion, Modalidad, Sede, Servicio, TipoContrato
+from .models import (
+    Asistencia,
+    Curso,
+    Empleado,
+    Estancia,
+    Evento,
+    Formacion,
+    Institucion,
+    Modalidad,
+    Sede,
+    Servicio,
+    TipoContrato,
+)
 
 
 class ValidacionModeloMixin:
@@ -171,6 +183,46 @@ class EstanciaSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
         return super().validate(attrs)
 
 
+# --- Jornadas y congresos (alta / edición) ---------------------------------------
+
+class AsistenciaSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
+    """Alta y edición de una asistencia a una jornada o congreso.
+
+    El evento se envía como id (`evento`) o, si todavía no existe, como nombre
+    (`evento_nueva`), igual que institución y servicio en EstanciaSerializer.
+    """
+
+    evento = serializers.PrimaryKeyRelatedField(
+        queryset=Evento.objects.all(), required=False, allow_null=True
+    )
+    evento_nueva = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, max_length=100
+    )
+    evento_nombre = serializers.CharField(source="evento.nombre", read_only=True)
+
+    class Meta:
+        model = Asistencia
+        fields = [
+            "id",
+            "empleado",
+            "evento",
+            "evento_nombre",
+            "evento_nueva",
+            "fecha_inicio",
+            "fecha_fin",
+        ]
+
+    def validate(self, attrs):
+        # Aquí se CREA el evento nuevo; la atomicidad la da el viewset (create/update
+        # en transaction.atomic): si la validación del modelo falla después, se revierte.
+        nombre = attrs.pop("evento_nueva", None)
+        # El formulario envía "" junto al id cuando se elige un evento existente
+        if not nombre and attrs.get("evento") is not None:
+            nombre = None
+        attrs["evento"] = _resolver_catalogo(Evento, attrs.get("evento"), nombre, "evento")
+        return super().validate(attrs)
+
+
 class EstanciaResumenSerializer(serializers.ModelSerializer):
     """Una fila del listado de estancias."""
 
@@ -212,6 +264,43 @@ class EstanciaDeEmpleadoSerializer(serializers.ModelSerializer):
             "fecha_inicio",
             "fecha_fin",
         ]
+
+
+class AsistenciaResumenSerializer(serializers.ModelSerializer):
+    """Una fila del listado de jornadas y congresos."""
+
+    empleado_nombre = serializers.CharField(source="empleado.nombre_completo", read_only=True)
+    empleado_activo = serializers.BooleanField(source="empleado.activo", read_only=True)
+    evento_nombre = serializers.CharField(source="evento.nombre", read_only=True)
+
+    class Meta:
+        model = Asistencia
+        fields = [
+            "id",
+            "empleado",
+            "empleado_nombre",
+            "empleado_activo",
+            "evento",
+            "evento_nombre",
+            "fecha_inicio",
+            "fecha_fin",
+        ]
+
+
+class AsistenciaDeEmpleadoSerializer(serializers.ModelSerializer):
+    """Una fila de la ficha del empleado: a qué evento asistió y cuándo."""
+
+    evento_nombre = serializers.CharField(source="evento.nombre", read_only=True)
+
+    class Meta:
+        model = Asistencia
+        fields = ["id", "evento", "evento_nombre", "fecha_inicio", "fecha_fin"]
+
+
+class EventoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Evento
+        fields = ["id", "nombre"]
 
 
 class InstitucionSerializer(serializers.ModelSerializer):
@@ -270,6 +359,7 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
     activo = serializers.BooleanField(read_only=True)
     formaciones = FormacionDeEmpleadoSerializer(many=True, read_only=True)
     estancias = EstanciaDeEmpleadoSerializer(many=True, read_only=True)
+    asistencias = AsistenciaDeEmpleadoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Empleado
@@ -290,6 +380,7 @@ class EmpleadoSerializer(ValidacionModeloMixin, serializers.ModelSerializer):
             "activo",
             "formaciones",
             "estancias",
+            "asistencias",
         ]
 
 

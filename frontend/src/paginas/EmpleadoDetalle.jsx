@@ -4,6 +4,7 @@ import { Aviso } from '../componentes/Formulario'
 import { Modal } from '../componentes/Modal'
 import { Situacion } from '../componentes/Situacion'
 import { Volver } from '../componentes/Volver'
+import { AsistenciaForm } from '../formularios/AsistenciaForm'
 import { ConfirmarEliminar } from '../formularios/ConfirmarEliminar'
 import { EmpleadoForm } from '../formularios/EmpleadoForm'
 import { EstanciaForm } from '../formularios/EstanciaForm'
@@ -11,13 +12,13 @@ import { FormacionForm } from '../formularios/FormacionForm'
 import { useSesion } from '../sesion/contexto'
 import { formatearFecha, formatearHoras, plural, useApi } from '../utilidades'
 
-// Ficha completa del empleado: los cursos que ha completado y sus estancias.
+// Ficha completa del empleado: cursos completados, estancias y jornadas y congresos.
 export function EmpleadoDetalle() {
   const { id } = useParams()
   const { usuario } = useSesion()
   const navegar = useNavigate()
   const { datos: empleado, error, recargar } = useApi(`/empleados/${id}/`)
-  // Ventana abierta: { tipo: 'editar' | 'eliminar' | 'formacion' | 'quitar' | 'estancia' | 'quitarEstancia', formacion?, estancia? }
+  // Ventana abierta: { tipo: 'editar' | 'eliminar' | 'formacion' | 'quitar' | 'estancia' | 'quitarEstancia' | 'asistencia' | 'quitarAsistencia', formacion?, estancia?, asistencia? }
   const [ventana, setVentana] = useState(null)
   const cerrar = () => setVentana(null)
   const guardadoYRecargar = () => {
@@ -197,6 +198,66 @@ export function EmpleadoDetalle() {
         )}
       </section>
 
+      <section className="seccion" aria-labelledby="titulo-asistencias">
+        <div className="seccion__cabecera">
+          <h2 id="titulo-asistencias">Jornadas y Congresos</h2>
+          {usuario.puede_editar && (
+            <button type="button" className="boton boton--primario" onClick={() => setVentana({ tipo: 'asistencia' })}>
+              Añadir jornada o congreso
+            </button>
+          )}
+        </div>
+
+        {empleado.asistencias.length === 0 ? (
+          <p className="vacio">
+            Todavía no tiene jornadas ni congresos registrados.
+            {usuario.puede_editar && ' Usa «Añadir jornada o congreso» para registrar el primero.'}
+          </p>
+        ) : (
+          <div className="tabla-contenedor">
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th scope="col">Evento</th>
+                  <th scope="col">Inicio</th>
+                  <th scope="col">Fin</th>
+                  {usuario.puede_editar && <th scope="col"><span className="oculto-visual">Acciones</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {empleado.asistencias.map((a) => (
+                  <tr key={a.id}>
+                    <td>{a.evento_nombre}</td>
+                    <td>{formatearFecha(a.fecha_inicio)}</td>
+                    <td>{a.fecha_fin ? formatearFecha(a.fecha_fin) : 'En curso'}</td>
+                    {usuario.puede_editar && (
+                      <td className="acciones">
+                        <button
+                          type="button"
+                          className="boton-enlace"
+                          onClick={() => setVentana({ tipo: 'asistencia', asistencia: a })}
+                          aria-label={`Editar la asistencia a ${a.evento_nombre}`}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="boton-enlace boton-enlace--peligro"
+                          onClick={() => setVentana({ tipo: 'quitarAsistencia', asistencia: a })}
+                          aria-label={`Quitar la asistencia a ${a.evento_nombre}`}
+                        >
+                          Quitar
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <Modal titulo="Editar datos del empleado" abierto={ventana?.tipo === 'editar'} onCerrar={cerrar} ancho="ancho">
         <EmpleadoForm empleado={empleado} onGuardado={guardadoYRecargar} onCancelar={cerrar} />
       </Modal>
@@ -254,6 +315,31 @@ export function EmpleadoDetalle() {
             ruta={`/estancias/${ventana.estancia.id}/`}
             mensaje={`Se quitará la estancia de ${empleado.nombre_completo} en «${ventana.estancia.servicio_nombre}» (${ventana.estancia.institucion_nombre}).`}
             textoBoton="Quitar estancia"
+            onEliminado={guardadoYRecargar}
+            onCancelar={cerrar}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        titulo={ventana?.asistencia ? 'Editar asistencia' : 'Añadir jornada o congreso'}
+        abierto={ventana?.tipo === 'asistencia'}
+        onCerrar={cerrar}
+      >
+        <AsistenciaForm
+          empleado={lado}
+          asistencia={ventana?.asistencia}
+          onGuardado={guardadoYRecargar}
+          onCancelar={cerrar}
+        />
+      </Modal>
+
+      <Modal titulo="Quitar asistencia" abierto={ventana?.tipo === 'quitarAsistencia'} onCerrar={cerrar}>
+        {ventana?.asistencia && (
+          <ConfirmarEliminar
+            ruta={`/asistencias/${ventana.asistencia.id}/`}
+            mensaje={`Se quitará la asistencia de ${empleado.nombre_completo} a «${ventana.asistencia.evento_nombre}».`}
+            textoBoton="Quitar asistencia"
             onEliminado={guardadoYRecargar}
             onCancelar={cerrar}
           />

@@ -7,9 +7,11 @@ de construir la API y React. Refleja las dos "pestañas" de la app:
 from django.contrib import admin
 
 from .models import (
+    Asistencia,
     Curso,
     Empleado,
     Estancia,
+    Evento,
     Exportacion,
     Formacion,
     Importacion,
@@ -149,6 +151,25 @@ class EstanciaAdmin(admin.ModelAdmin):
     ]
     autocomplete_fields = ["empleado", "institucion", "servicio"]
     list_select_related = ["empleado", "institucion", "servicio"]
+    date_hierarchy = "fecha_inicio"
+
+
+@admin.register(Evento)
+class EventoAdmin(admin.ModelAdmin):
+    search_fields = ["nombre__unaccent"]
+
+
+@admin.register(Asistencia)
+class AsistenciaAdmin(admin.ModelAdmin):
+    list_display = ["empleado", "evento", "fecha_inicio", "fecha_fin"]
+    search_fields = [
+        "empleado__nombre__unaccent",
+        "empleado__apellido1__unaccent",
+        "empleado__apellido2__unaccent",
+        "evento__nombre__unaccent",
+    ]
+    autocomplete_fields = ["empleado", "evento"]
+    list_select_related = ["empleado", "evento"]
     date_hierarchy = "fecha_inicio"
 
 

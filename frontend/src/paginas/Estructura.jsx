@@ -22,6 +22,7 @@ export function Estructura() {
             <NavLink to="/empleados" className="pestana">Empleados</NavLink>
             <NavLink to="/cursos" className="pestana">Cursos</NavLink>
             <NavLink to="/estancias" className="pestana">Estancias</NavLink>
+            <NavLink to="/jornadas" className="pestana">Jornadas y Congresos</NavLink>
           </nav>
           <div className="cabecera__usuario">
             <span>

@@ -289,6 +289,59 @@ class Estancia(models.Model):
         return f"{self.empleado} – {self.institucion} ({self.servicio})"
 
 
+# --- Jornadas y congresos -----------------------------------------------------
+
+class Evento(models.Model):
+    """Jornada o congreso al que se asiste. Catálogo que crece al registrar asistencias."""
+
+    nombre = models.CharField("nombre", max_length=100)
+
+    class Meta:
+        verbose_name = "evento"
+        verbose_name_plural = "eventos"
+        ordering = ["nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower("nombre"),
+                name="evento_nombre_unico",
+                violation_error_message="Ya existe un evento con ese nombre.",
+            ),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Asistencia(models.Model):
+    """Asistencia de un empleado a una jornada o congreso, con sus fechas."""
+
+    empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="asistencias")
+    evento = models.ForeignKey(Evento, on_delete=models.PROTECT, related_name="asistencias")
+    fecha_inicio = models.DateField("fecha de inicio")
+    # Vacía mientras el evento sigue en curso. Se admiten fechas futuras (asistencias previstas).
+    fecha_fin = models.DateField("fecha de fin", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "asistencia a jornada o congreso"
+        verbose_name_plural = "asistencias a jornadas y congresos"
+        ordering = ["-fecha_inicio", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(fecha_fin__isnull=True) | Q(fecha_fin__gte=F("fecha_inicio")),
+                name="asistencia_fin_posterior_inicio",
+                violation_error_message="La fecha de fin no puede ser anterior a la de inicio.",
+            ),
+            models.UniqueConstraint(
+                fields=["empleado", "evento", "fecha_inicio"],
+                name="asistencia_sin_duplicados",
+                violation_error_message="Este empleado ya tiene registrado este evento con esa fecha de inicio.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.empleado} – {self.evento}"
+
+
 # --- Registro de exportaciones -----------------------------------------------
 
 class Exportacion(models.Model):
